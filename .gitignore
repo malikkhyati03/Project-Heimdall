@@ -1,0 +1,9 @@
+*.pt
+*.pth
+*.onnx
+*.csv
+*.zip
+*.ipynb
+.env
+__pycache__/
+.pytest_cache/

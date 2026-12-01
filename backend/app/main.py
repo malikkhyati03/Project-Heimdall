@@ -16,7 +16,7 @@ from app.utils.database import close_db, init_db
 from app.utils.auth import hash_password
 from app.utils.database import ensure_test_admin
 from app.routes import auth, upload, predict, patients, report
-from app.models.multimodal_model import Heimdall
+from app.services.predictor import HeimdallPredictor
 
 
 @asynccontextmanager
@@ -41,23 +41,8 @@ async def lifespan(app: FastAPI):
                                                                             
                                                                                 
                                                                                                      
-    print("📦 Loading Heimdall checkpoint...")
-    if not MULTIMODAL_MODEL_PATH.is_file():
-        raise RuntimeError(f"Required Heimdall checkpoint not found: {MULTIMODAL_MODEL_PATH}")
-
-    # The weights must be explicitly mapped to CPU since they were trained on a CUDA GPU
-    checkpoint = torch.load(
-        str(MULTIMODAL_MODEL_PATH),
-        map_location=torch.device('cpu'),
-        weights_only=True,
-    )
-    state = checkpoint.get("state_dict", checkpoint) if isinstance(checkpoint, dict) else checkpoint
-    multimodal_model = Heimdall(pretrained=False)
-    multimodal_model.load_state_dict(state, strict=True)
-    multimodal_model.eval()
-    print(f"✅ Loaded Heimdall checkpoint: {MULTIMODAL_MODEL_PATH}")
-    
-    predict.set_model(multimodal_model)
+    print("📦 Loading Heimdall predictor...")
+    predict.set_predictor(HeimdallPredictor(MULTIMODAL_MODEL_PATH))
 
     print("✅ TB Detection System ready!")
     print("📊 API docs available at http://localhost:8000/docs")

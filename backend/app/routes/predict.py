@@ -10,7 +10,8 @@ from pydantic import BaseModel
 
 from app.config import DETECTION_LABELS
 from app.utils.database import get_scan, save_scan, get_patient, get_clinical_data
-from app.utils.preprocessing import preprocess_for_inference
+from app.utils.preprocessing import format_clinical_features, preprocess_image
+from app.services.predictor import HeimdallPredictor
 from app.routes.auth import current_user
 from app.utils.access import require_patient_access, require_scan_access
 
@@ -34,6 +35,10 @@ def set_model(model):
     """
     global _model
     _model = model
+
+def set_predictor(predictor: HeimdallPredictor) -> None:
+    global _model
+    _model = predictor
 
 
 class PredictRequest(BaseModel):
@@ -85,29 +90,27 @@ async def predict_single(req: PredictRequest, user: dict = Depends(current_user)
         night_sweats = float(bool(clinical.get("night_sweats", False)))
         weight_loss = float(bool(clinical.get("weight_loss", False)))
         age = patient.get("age") or 0
-        age_normalized = min(float(age) / 100.0, 1.0)
-        clinical_tensor = torch.tensor(
-            [[cough, fever, night_sweats, weight_loss, age_normalized]],
-            dtype=torch.float32,
-        )
-
-        tensor, _ = preprocess_for_inference(scan["image_path"])
-        device = next(multimodal_model.parameters()).device
-        tensor = tensor.to(device)
-        clinical_tensor = clinical_tensor.to(device)
-        multimodal_model.eval()
-        with torch.inference_mode():
-            logits = multimodal_model(tensor, clinical_tensor)
+        clinical_tensor = format_clinical_features(cough, fever, night_sweats, weight_loss, age)
+        tensor = preprocess_image(scan["image_path"])
+        if isinstance(multimodal_model, HeimdallPredictor):
+            result = multimodal_model.predict(tensor, clinical_tensor)
+            class_index = result["class_index"]
+            confidence = result["confidence"]
+            probabilities = torch.tensor([result["probabilities"]["Non-TB"], result["probabilities"]["Active TB"]])
+        else:
+            device = next(multimodal_model.parameters()).device
+            with torch.inference_mode():
+                logits = multimodal_model(tensor.to(device), clinical_tensor.to(device))
+            probabilities = F.softmax(logits, dim=1)[0]
+            class_index = int(probabilities.argmax().item())
+            confidence = float(probabilities[class_index].item())
 
         if logits.ndim != 2 or logits.shape != (1, 2):
             raise RuntimeError(
                 f"Heimdall returned invalid logits shape {tuple(logits.shape)}; expected (1, 2)."
             )
 
-        probabilities = F.softmax(logits, dim=1)[0]
-        class_index = int(probabilities.argmax().item())
         prediction = DETECTION_LABELS[class_index]
-        confidence = float(probabilities[class_index].item())
 
                                                                              
                                                                 

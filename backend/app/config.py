@@ -71,15 +71,6 @@ SEVERITY_COLORS = {
 }
 
                                               
-BATCH_SIZE = 16
-LEARNING_RATE = 5e-4
-EPOCHS = 50
-EARLY_STOPPING_PATIENCE = 10
-TRAIN_SPLIT = 0.70
-VAL_SPLIT = 0.15
-TEST_SPLIT = 0.15
-
-                                                  
 MAX_FILE_SIZE_MB = 10
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff"}
 CORS_ORIGINS = [origin.strip().rstrip("/") for origin in os.getenv(
